@@ -6,9 +6,8 @@ argument-hint: "[question or task]"
 
 # Antigravity
 
-Request, if given: $ARGUMENTS
-
-The tools are named `mcp__antigravity__*`. Load them with ToolSearch if they are deferred.
+The tools come from the `antigravity` MCP server. In Claude Code they are named `mcp__antigravity__*`; load
+them with ToolSearch if they are deferred. Any text after `/antigravity` is the user's request.
 
 ## Pick the tool
 
@@ -42,8 +41,7 @@ tend to agree. Set `model` or `effort` only if the user asks.
 
 ## If it fails
 
-- **Tools missing:** the session may predate the setup. Have the user restart Claude Code, then check
-  `claude mcp get antigravity`.
+- **Tools missing:** the session may predate the setup. Have the user restart it.
 - **"auto-denied" or no answer:** it tried to run a shell command. Rephrase so it does not need one, and
   run any needed commands yourself. Check for partial edits if it was a delegated task.
 - **Login or quota errors:** tell the user. They can run `agy login` or `agy usage`.

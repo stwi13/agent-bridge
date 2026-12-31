@@ -1,7 +1,7 @@
 // Drives the real server over MCP with fake CLIs; uses no quota.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -17,7 +17,7 @@ async function connect(t, target, script, { env = {}, wait = "10" } = {}) {
   const client = new Client({ name: "t", version: "0" });
   await client.connect(new StdioClientTransport({
     command: process.execPath, args: [serverPath, "--target", target, "--wait", wait],
-    env: { PATH: process.env.PATH, AGY_BIN: bin, CLAUDE_BIN: bin, ...env },
+    env: { PATH: process.env.PATH, AGY_BIN: bin, CLAUDE_BIN: bin, CLINE_BIN: bin, ...env },
   }));
   t.after(() => client.close());
   const call = async (name, args) => {
@@ -133,4 +133,47 @@ test("valid JSON of the wrong shape is an error, not a crash", async (t) => {
 test("a bridged agent gets no bridge tools", async (t) => {
   const { client } = await connect(t, "claude", "", { env: { AGENT_BRIDGE_DEPTH: "1" } });
   assert.equal(client.getServerCapabilities().tools, undefined);
+});
+
+const clineRun = (js) => `const done=(text,finishReason="completed")=>console.log(JSON.stringify({type:"run_start"})+"\\nnoise\\n"+JSON.stringify({type:"run_result",finishReason,text}));
+const attempt=(f)=>{try{fs.writeFileSync(f,"x");return "wrote"}catch(e){return e.code}};
+${js}`;
+const clineProbe = clineRun(`done(JSON.stringify({argv,home:attempt(require("os").homedir()+"/bridge-probe"),cwd:attempt("probe"),
+  run:fs.readdirSync("/run"),mcp:JSON.parse(fs.readFileSync(process.env.CLINE_MCP_SETTINGS_PATH)),mode:process.env.CLINE_SESSION_BACKEND_MODE}))`);
+
+test("cline: ask cannot write anywhere, delegate can write only in cwd", async (t) => {
+  const { client, call, dir } = await connect(t, "cline", clineProbe, { env: { CLINE_PROVIDER: "prov" } });
+  const a = body((await call("ask_cline", { prompt: "--weird $(x)", cwd: dir, model: "m", effort: "max" })).text);
+  assert.ok(a.argv.includes("--plan") && a.argv.includes("--provider=prov") && a.argv.includes("--model=m") && a.argv.includes("--thinking=xhigh"));
+  assert.ok(a.argv.at(-1).endsWith("--weird $(x)"));
+  assert.deepEqual([a.home, a.cwd], ["EROFS", "EROFS"]);
+  assert.ok(a.run.every((f) => f === "systemd"), `visible in /run: ${a.run}`);
+  assert.deepEqual([a.mcp, a.mode], [{ mcpServers: {} }, "local"]);
+  const d = body((await call("delegate_to_cline", { prompt: "p", cwd: dir })).text);
+  assert.ok(d.argv.includes("--act"));
+  assert.deepEqual([d.home, d.cwd], ["EROFS", "wrote"]);
+  const { tools } = await client.listTools();
+  assert.ok(!("session_id" in tools.find((x) => x.name === "ask_cline").inputSchema.properties));
+});
+
+test("cline: provider errors and missing binary are errors", async (t) => {
+  const { call, dir } = await connect(t, "cline",
+    clineRun(`console.error("noise\\n"+JSON.stringify({type:"error",message:"quota"}));done("x","error");process.exitCode=1`));
+  const r = await call("delegate_to_cline", { prompt: "p", cwd: dir });
+  assert.ok(r.isError); assert.match(r.text, /exit 1.*quota.*may already/);
+  const m = await connect(t, "cline", "", { env: { CLINE_BIN: "/nonexistent" } });
+  const e = await m.call("ask_cline", { prompt: "p", cwd: dir });
+  assert.ok(e.isError); assert.match(e.text, /nonexistent/);
+});
+
+test("cline: cancel stops everything in the sandbox", async (t) => {
+  const { call, dir } = await connect(t, "cline", stubborn, { wait: "1" });
+  const id = (await call("delegate_to_cline", { prompt: "p", cwd: dir })).text.match(/job_id: (\w+)/)[1];
+  assert.ok(await until(() => existsSync(join(dir, "ready"))));
+  const inDir = () => readdirSync("/proc").filter((p) => {
+    try { return /^\d+$/.test(p) && readlinkSync(`/proc/${p}/cwd`) === dir; } catch { return false; }
+  });
+  assert.ok(inDir().length >= 2);
+  assert.match((await call("cancel_job", { job_id: id })).text, /cancelled/);
+  assert.ok(await until(() => inDir().length === 0), "processes left running");
 });

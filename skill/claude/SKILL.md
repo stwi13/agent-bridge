@@ -51,8 +51,7 @@ to agree. Set `model` or `effort` only if the user asks.
 
 ## If it fails
 
-- **Tools missing:** the session may predate the setup. Have the user restart `agy`, then check
-  `agy mcp list`.
+- **Tools missing:** the session may predate the setup. Have the user restart it.
 - **Login or usage limit errors:** tell the user. They can run `claude` to sign in or check their usage.
 
 If it still fails, say so. Never present your own answer as Claude's.

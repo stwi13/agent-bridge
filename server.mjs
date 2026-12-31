@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Usage: server.mjs --target antigravity|claude [--wait seconds]
+// Usage: server.mjs --target antigravity|claude|cline [--wait seconds]
 import { statSync } from "node:fs";
 import { isAbsolute } from "node:path";
 import { parseArgs } from "node:util";
@@ -14,7 +14,7 @@ const target = values.target;
 const agent = Object.hasOwn(AGENTS, target ?? "") ? AGENTS[target] : null;
 const maxWait = Number(values.wait);
 if (!agent || !(maxWait > 0)) {
-  console.error("usage: server.mjs --target antigravity|claude [--wait seconds]");
+  console.error("usage: server.mjs --target antigravity|claude|cline [--wait seconds]");
   process.exit(2);
 }
 
@@ -43,6 +43,8 @@ const input = {
   effort: z.enum(["low", "medium", "high", "xhigh", "max"]).optional().describe("Reasoning effort; omit for the default"),
 };
 
+if (agent.resumable === false) delete input.session_id;
+
 const run = (edit) => guard(async (args, extra) => {
   if (!isAbsolute(args.cwd) || !statSync(args.cwd, { throwIfNoEntry: false })?.isDirectory()) {
     throw new Error(`cwd must be an existing absolute directory: ${args.cwd}`);
@@ -54,7 +56,7 @@ const run = (edit) => guard(async (args, extra) => {
   return answer;
 });
 
-// A bridged agent gets no bridge tools, so the two can never call each other in a loop.
+// A bridged agent gets no bridge tools, so they can never call each other in a loop.
 if (depth() === 0) {
   server.registerTool(`ask_${target}`, {
     description: `Ask ${agent.label} a question or for a review or second opinion, in read-only mode. It can read files in cwd.`,
