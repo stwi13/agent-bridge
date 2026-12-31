@@ -20,13 +20,15 @@ Two-way MCP bridge between Claude Code and Google Antigravity. It runs the offic
     npm install
     claude mcp add --scope user antigravity -- node "$PWD/server.mjs" --target antigravity --wait 240
     agy mcp add claude-code node "$PWD/server.mjs" --target claude
-    ln -s "$PWD/skill/antigravity" ~/.claude/skills/antigravity   # /antigravity skill
+    ln -s "$PWD/skill/antigravity" ~/.claude/skills/antigravity   # /antigravity in Claude Code
+    mkdir -p ~/.gemini/config/skills
+    ln -s "$PWD/skill/claude" ~/.gemini/config/skills/claude       # /claude in Antigravity
 
 Restart open sessions afterwards. To undo:
 
     claude mcp remove --scope user antigravity
     agy mcp remove claude-code
-    rm ~/.claude/skills/antigravity
+    rm ~/.claude/skills/antigravity ~/.gemini/config/skills/claude
 
 ## Limits
 
