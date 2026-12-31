@@ -15,6 +15,12 @@ Two-way MCP bridge between Claude Code and Google Antigravity. It runs the offic
   cancelled or the host session ends.
 - An agent started by the bridge gets no bridge tools, so the two cannot call each other in a loop.
 
+## Requirements
+
+- **Arch Linux only.** This is the only system it has been tested on and is supported on. Other Linux
+  distributions may work, but are untested. Windows and macOS are not supported.
+- Node.js, plus the `claude` and `agy` CLIs, installed and signed in.
+
 ## Setup
 
     npm install
