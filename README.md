@@ -40,3 +40,7 @@ Restart open sessions afterwards. To undo:
 
     npm test            # fake CLIs, no quota
     npm run test:live   # real CLIs, uses quota
+
+## License
+
+MIT, see [LICENSE](LICENSE).
