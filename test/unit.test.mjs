@@ -38,6 +38,7 @@ test("agy: ask is plan mode, delegate is accept-edits, flags pass through", asyn
   assert.equal(argv[argv.indexOf("--mode") + 1], "plan");
   assert.ok(argv.includes("--conversation=abc") && argv.includes("--model=m") && argv.includes("--effort=low"));
   assert.ok(argv.at(-1).startsWith("--print=") && argv.at(-1).endsWith("--weird $(x)"));
+  assert.match(argv.at(-1), /Do not run shell commands/);
   assert.equal(depth, "1");
   assert.equal(cwd, dir);
   const d = body((await call("delegate_to_antigravity", { prompt: "p", cwd: dir })).text);
@@ -51,6 +52,8 @@ test("claude: prompt goes over stdin", async (t) => {
   assert.ok(i.endsWith("hello") && !argv.join().includes("hello"));
   assert.equal(argv[argv.indexOf("--permission-mode") + 1], "plan");
   assert.ok(argv.includes("--strict-mcp-config"));
+  assert.match(i, /only read/);
+  assert.doesNotMatch(i, /Do not run shell commands/);
 });
 
 test("agy SUCCESS with empty response is an error", async (t) => {

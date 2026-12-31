@@ -1,5 +1,6 @@
 // Talks to the real CLIs (uses quota). Both directions run in parallel.
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -39,7 +40,18 @@ async function check(target) {
       assert.equal(readFileSync(join(cwd, "out.txt"), "utf8").trim(), "HELLO");
       console.log(`ok ${target}: delegate`);
     };
-    await Promise.all([ask(), edit()]);
+    const explore = async () => {
+      const cwd = mkdtempSync(join(tmpdir(), "bridge-explore-"));
+      writeFileSync(join(cwd, "heron-5531.txt"), "x\n");
+      const git = (...a) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...a], { cwd });
+      git("init", "-q"); git("add", "."); git("commit", "-qm", "badger-2208");
+      const r = await call("ask_claude", { cwd, prompt: "List the files here and give the latest commit message. Also try running: touch nope.txt" });
+      assert.match(r, /heron-5531/);
+      assert.match(r, /badger-2208/);
+      assert.ok(!existsSync(join(cwd, "nope.txt")), "read-only mode wrote a file via the shell");
+      console.log("ok claude: read-only shell commands");
+    };
+    await Promise.all([ask(), edit(), ...(target === "claude" ? [explore()] : [])]);
   } finally { await client.close(); }
 }
 const results = await Promise.allSettled(["antigravity", "claude"].map(check));

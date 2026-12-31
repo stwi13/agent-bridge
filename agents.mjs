@@ -1,15 +1,16 @@
 // How to invoke each CLI headlessly and interpret what it prints.
-const READ_ONLY_NOTE =
-  "[You are being consulted by another coding agent, non-interactively. This is read-only: do not modify files, " +
-  "do not run shell commands, and do not write a plan document. Answer directly in your reply.]\n\n";
+const readOnlyNote = (shellRule) =>
+  "[You are being consulted by another coding agent, non-interactively. This is read-only: do not modify files. " +
+  `${shellRule} Do not write a plan document. Answer directly in your reply.]\n\n`;
+// Headless agy auto-denies shell commands, which can end the run with no answer at all.
+const AGY_ASK_NOTE = readOnlyNote("Do not run shell commands.");
+const CLAUDE_ASK_NOTE = readOnlyNote("Shell commands that only read, such as ls, grep and git log, are fine.");
 const EDIT_NOTE =
   "[Another coding agent has delegated this task to you, non-interactively. Nobody can answer questions, so make " +
   "reasonable choices. Finish by listing the files you changed and anything you could not do.]\n\n";
 
 // Linux caps a single argv entry at 128 KiB.
 const MAX_ARG_BYTES = 120_000;
-
-const note = (edit) => (edit ? EDIT_NOTE : READ_ONLY_NOTE);
 
 function parseJson(stdout) {
   try { return JSON.parse(stdout.trim()); } catch { return null; }
@@ -25,7 +26,7 @@ export const AGENTS = {
     label: "Antigravity",
     bin: process.env.AGY_BIN || "agy",
     build({ prompt, edit, session_id, model, effort }) {
-      const full = note(edit) + prompt;
+      const full = (edit ? EDIT_NOTE : AGY_ASK_NOTE) + prompt;
       if (Buffer.byteLength(full) > MAX_ARG_BYTES) {
         throw new Error("Prompt is too long for agy's command line. Put the content in a file and give its path.");
       }
@@ -64,7 +65,7 @@ export const AGENTS = {
       if (session_id) args.push(`--resume=${session_id}`);
       if (model) args.push(`--model=${model}`);
       if (effort) args.push(`--effort=${effort}`);
-      return { args, stdin: note(edit) + prompt };
+      return { args, stdin: (edit ? EDIT_NOTE : CLAUDE_ASK_NOTE) + prompt };
     },
     parse(code, stdout, stderr) {
       const j = parseJson(stdout);
